@@ -874,108 +874,125 @@ export default function QuotationPage() {
                 groupedItems[station].push(item)
             })
 
-            let contentBody: any[] = []
-
-            Object.entries(groupedItems).forEach(([station, items], index) => {
-                const topBorder = index === 0 ? 0 : 0.1
-
-                const stationLabel = station !== 'OTHER' ? station.toUpperCase() : 'CUSTOM REQUESTS'
-                contentBody.push([
-                    {
-                        content: stationLabel,
-                        styles: {
-                            fontStyle: 'bold',
-                            textColor: [180, 83, 9],
-                            cellPadding: { top: 2.5, bottom: 0.5, left: 3, right: 3 },
-                            fontSize: 8.5,
-                            halign: 'left',
-                            lineWidth: { top: topBorder, right: 0, bottom: 0, left: 0.1 },
-                            lineColor: [0, 0, 0]
-                        }
-                    }
-                ])
-                const itemsStr = pdfText(items.join('\n'))
-                contentBody.push([
-                    {
-                        content: itemsStr,
-                        styles: {
-                            fontStyle: 'normal',
-                            cellPadding: { top: 0.5, bottom: 2.5, left: 3, right: 3 },
-                            halign: 'left',
-                            fontSize: 8.5,
-                            lineWidth: { top: 0, right: 0, bottom: 0, left: 0.1 },
-                            lineColor: [0, 0, 0]
-                        }
-                    }
-                ])
-            })
-
-            if (contentBody.length > 0) {
-                const lastRowStyles = contentBody[contentBody.length - 1][0].styles
-                lastRowStyles.lineWidth.bottom = 0.1
-
-                contentBody[0].push({
-                    content: `Rs. ${lineTotal(sel).toLocaleString('en-IN')} /-`,
-                    rowSpan: contentBody.length,
-                    styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: 10, lineWidth: { top: 0, right: 0.1, bottom: 0.1, left: 0.1 }, lineColor: [0, 0, 0] }
-                })
-            } else {
-                contentBody.push([
-                    { content: 'No items selected.', styles: { fontStyle: 'italic', textColor: [220, 38, 38], cellPadding: 3, lineWidth: { top: 0, right: 0, bottom: 0.1, left: 0 }, lineColor: [0, 0, 0] } },
-                    { content: `Rs. ${lineTotal(sel).toLocaleString('en-IN')} /-`, styles: { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: 10, lineWidth: { top: 0, right: 0.1, bottom: 0.1, left: 0.1 }, lineColor: [0, 0, 0] } }
-                ])
-            }
-
-            // Estimate table height: Header (7mm) + ~4.2mm per station/item row
-            const estTableHeight = 7 + (contentBody.length * 4.2)
-            const pageHeight = doc.internal.pageSize.getHeight()
-            const spaceRemaining = pageHeight - yPos - 15
-
-            // Avoid orphan headers: if table can't fit on this page, push entire table to next page!
-            if (spaceRemaining < 35 || (contentBody.length <= 14 && spaceRemaining < estTableHeight)) {
-                doc.addPage()
-                yPos = 14
-            }
-
-            autoTable(doc, {
-                startY: yPos + 1.5,
-                head: [[{ content: `${sel.category_title} ( ${sel.pax} PAX )`, colSpan: 2 }]],
-                body: contentBody,
-                theme: 'plain',
-                tableLineColor: [0, 0, 0],
-                tableLineWidth: 0,
-                pageBreak: 'avoid',
-                showHead: 'firstPage',
-                styles: {
-                    font: 'helvetica',
-                    fontSize: 8.5,
-                    textColor: [0, 0, 0],
-                    lineWidth: 0,
-                    lineColor: [0, 0, 0]
-                },
-                headStyles: {
-                    fillColor: [249, 249, 249],
-                    textColor: [0, 0, 0],
-                    fontStyle: 'bold',
-                    halign: 'center',
-                    valign: 'middle',
-                    cellPadding: 2.5,
-                    lineWidth: 0.1,
-                    lineColor: [0, 0, 0]
-                },
-                bodyStyles: {
-                    halign: 'left',
-                    valign: 'top',
-                },
-                columnStyles: {
-                    0: { cellWidth: 138 },
-                    1: { cellWidth: 44 }
-                },
-                margin: { left: 14, right: 14, bottom: 15 },
-                didDrawPage: (data) => {
-                    yPos = data.cursor ? data.cursor.y : yPos
+            // Every counter as one block, with its height in the table (8.5 pt letters and the cell padding)
+            const lineHeight = (8.5 * 1.15) / doc.internal.scaleFactor
+            doc.setFont('helvetica', 'normal')
+            doc.setFontSize(8.5)
+            const blocks = Object.entries(groupedItems).flatMap(([station, items]) => {
+                const label = station !== 'OTHER' ? station.toUpperCase() : 'CUSTOM REQUESTS'
+                const parts: { label: string; items: string[]; height: number }[] = []
+                // A very long counter is cut into parts, so no block is taller than a page
+                for (let i = 0; i < items.length; i += 30) {
+                    const part = items.slice(i, i + 30)
+                    const lines = part.reduce((sum, item) => sum + doc.splitTextToSize(pdfText(item), 132).length, 0)
+                    parts.push({ label, items: part, height: (lines + 1) * lineHeight + 6 })
                 }
+                return parts
             })
+
+            const MENU_BOTTOM = 10
+            const headHeight = lineHeight + 5
+            const pageHeight = doc.internal.pageSize.getHeight()
+            const priceStyles = { halign: 'center', valign: 'middle', fontStyle: 'bold', fontSize: 10, lineWidth: { top: 0, right: 0.1, bottom: 0.1, left: 0.1 }, lineColor: [0, 0, 0] }
+            let next = 0
+            let firstPart = true
+
+            // The menu starts right under what is above it. What does not fit goes on on the next page.
+            do {
+                let room = pageHeight - MENU_BOTTOM - (yPos + 1.5) - headHeight
+                if (room < (blocks[next]?.height ?? 10)) {
+                    doc.addPage()
+                    yPos = 14
+                    room = pageHeight - MENU_BOTTOM - (yPos + 1.5) - headHeight
+                }
+                const onThisPage: typeof blocks = []
+                while (next < blocks.length && (onThisPage.length === 0 || blocks[next].height <= room)) {
+                    room -= blocks[next].height
+                    onThisPage.push(blocks[next])
+                    next++
+                }
+
+                const price = firstPart ? `Rs. ${lineTotal(sel).toLocaleString('en-IN')} /-` : ''
+                const contentBody: any[] = []
+                onThisPage.forEach((block, index) => {
+                    contentBody.push([
+                        {
+                            content: pdfText(block.label),
+                            styles: {
+                                fontStyle: 'bold',
+                                textColor: [180, 83, 9],
+                                cellPadding: { top: 2.5, bottom: 0.5, left: 3, right: 3 },
+                                fontSize: 8.5,
+                                halign: 'left',
+                                lineWidth: { top: index === 0 ? 0 : 0.1, right: 0, bottom: 0, left: 0.1 },
+                                lineColor: [0, 0, 0]
+                            }
+                        }
+                    ])
+                    contentBody.push([
+                        {
+                            content: pdfText(block.items.join('\n')),
+                            styles: {
+                                fontStyle: 'normal',
+                                cellPadding: { top: 0.5, bottom: 2.5, left: 3, right: 3 },
+                                halign: 'left',
+                                fontSize: 8.5,
+                                lineWidth: { top: 0, right: 0, bottom: index === onThisPage.length - 1 ? 0.1 : 0, left: 0.1 },
+                                lineColor: [0, 0, 0]
+                            }
+                        }
+                    ])
+                })
+                if (contentBody.length > 0) {
+                    contentBody[0].push({ content: price, rowSpan: contentBody.length, styles: priceStyles })
+                } else {
+                    contentBody.push([
+                        { content: 'No items selected.', styles: { fontStyle: 'italic', textColor: [220, 38, 38], cellPadding: 3, lineWidth: { top: 0, right: 0, bottom: 0.1, left: 0 }, lineColor: [0, 0, 0] } },
+                        { content: price, styles: priceStyles }
+                    ])
+                }
+
+                autoTable(doc, {
+                    startY: yPos + 1.5,
+                    head: [[{ content: `${sel.category_title} ( ${sel.pax} PAX )${firstPart ? '' : ' - continued'}`, colSpan: 2 }]],
+                    body: contentBody,
+                    theme: 'plain',
+                    tableLineColor: [0, 0, 0],
+                    tableLineWidth: 0,
+                    showHead: 'firstPage',
+                    styles: {
+                        font: 'helvetica',
+                        fontSize: 8.5,
+                        textColor: [0, 0, 0],
+                        lineWidth: 0,
+                        lineColor: [0, 0, 0]
+                    },
+                    headStyles: {
+                        fillColor: [249, 249, 249],
+                        textColor: [0, 0, 0],
+                        fontStyle: 'bold',
+                        halign: 'center',
+                        valign: 'middle',
+                        cellPadding: 2.5,
+                        lineWidth: 0.1,
+                        lineColor: [0, 0, 0]
+                    },
+                    bodyStyles: {
+                        halign: 'left',
+                        valign: 'top',
+                    },
+                    columnStyles: {
+                        0: { cellWidth: 138 },
+                        1: { cellWidth: 44 }
+                    },
+                    // The blocks are measured above, so the table never has to break by itself
+                    margin: { left: 14, right: 14, bottom: MENU_BOTTOM - 2 },
+                    didDrawPage: (data) => {
+                        yPos = data.cursor ? data.cursor.y : yPos
+                    }
+                })
+                firstPart = false
+            } while (next < blocks.length)
 
             yPos += 4
         })
@@ -1050,7 +1067,7 @@ export default function QuotationPage() {
 
         // 6. Annexure C
         if (includeAnnexureC && annexureCRows.length > 0) {
-            const estAnnexureHeight = 12 + (annexureCRows.length * 6)
+            const estAnnexureHeight = 9 + (annexureCRows.length + 1) * 7.5
             if (doc.internal.pageSize.getHeight() - yPos - 15 < estAnnexureHeight) {
                 doc.addPage()
                 yPos = 14
