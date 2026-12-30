@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/* The Rameshwaram Cafe look: banana-leaf green, turmeric for "needs you", copper only in the logo */
+@theme {
+  --color-ground: #edf2ee;
+  --color-night: #0e3a2f;
+  --color-ink: #14251e;
+
+  --color-leaf-50: #eff7f1;
+  --color-leaf-100: #ddeee3;
+  --color-leaf-200: #bfdecb;
+  --color-leaf-300: #93c5a8;
+  --color-leaf-400: #5a9f7a;
+  --color-leaf-500: #2f8159;
+  --color-leaf-600: #1b6b4a;
+  --color-leaf-700: #1b6b4a;
+  --color-leaf-800: #14553a;
+  --color-leaf-900: #0f4530;
+  --color-leaf-950: #0a2e20;
+
+  --color-amber-50: #fffaec;
+  --color-amber-100: #fdf0cc;
+  --color-amber-200: #f8e0a0;
+  --color-amber-300: #f3cc69;
+  --color-amber-400: #f2b632;
+  --color-amber-500: #d9980f;
+  --color-amber-600: #96650a;
+  --color-amber-700: #7d5305;
+  --color-amber-800: #6b4700;
+  --color-amber-900: #573a02;
+  --color-amber-950: #3a2700;
+
+  /* Greys are tinted towards the green so text never looks washed out on the page colour */
+  --color-gray-50: #f5f8f6;
+  --color-gray-100: #edf2ee;
+  --color-gray-200: #d5dfd8;
+  --color-gray-300: #bccbc1;
+  --color-gray-400: #8a9c91;
+  --color-gray-500: #54665d;
+  --color-gray-600: #43554c;
+  --color-gray-700: #33443b;
+  --color-gray-800: #22332a;
+  --color-gray-900: #14251e;
+  --color-slate-50: #f5f8f6;
+  --color-slate-100: #edf2ee;
+  --color-slate-200: #d5dfd8;
+  --color-slate-300: #bccbc1;
+  --color-slate-400: #8a9c91;
+  --color-slate-500: #54665d;
+  --color-slate-600: #43554c;
+  --color-slate-700: #33443b;
+  --color-slate-800: #22332a;
+  --color-slate-900: #14251e;
+
+  --text-xs: 0.84375rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+
+  --font-sans: var(--font-anek), system-ui, sans-serif;
+}
+
+@layer base { *, ::before, ::after { border-color: var(--color-gray-200); } }
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-anek), system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+h1, h2 { font-stretch: 108%; }
+button:not(:disabled), select:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-leaf-600); outline-offset: 2px; }
+
+/* A quiet "saved" / "copied" message at the bottom of the screen */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 10000;
+  background: var(--color-ink); color: #fff; padding: 11px 18px; border-radius: 10px; font-weight: 550;
+  width: max-content; max-width: calc(100vw - 32px);
+}
+/* On phones the bottom is taken by buttons, so it shows at the top */
+@media (max-width: 1023px) { .toast { bottom: auto; top: max(14px, env(safe-area-inset-top)); } }
+@media print { .toast { display: none; } }
+
+/* ---------- Phones and tablets ---------- */
+/* Icon buttons get a finger-sized area below the computer size */
+@utility tap {
+  @media (max-width: 1023px) { min-width: 42px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; }
+}
+/* Text links that stand alone: easier to hit, same look */
+@utility taplink {
+  @media (max-width: 1023px) { display: inline-block; padding-block: 11px; margin-block: -11px; }
+}
+@media screen and (max-width: 1023px) {
+  /* Below 16px, iPhones zoom the page when you tap a box */
+  input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
+  body { -webkit-tap-highlight-color: transparent; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  body:has(.sheet) { overflow: hidden; }
+}
+/* Windows open from the bottom edge and use the full width */
+@media screen and (max-width: 639px) {
+  .sheet { align-items: flex-end; padding: 0; }
+  .sheet > * { width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; border-width: 0; border-radius: 18px 18px 0 0; border-bottom: env(safe-area-inset-bottom) solid #fff; animation: sheet-up .2s ease-out; }
+  /* A wide table becomes one block per row, each value with its own label */
+  .stack, .stack tbody { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 16px; padding: 10px 0; border-bottom: 1px solid var(--color-gray-200); text-align: left; }
+  .stack td { border: 0; padding: 0; text-align: left; }
+  .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 14px; color: var(--color-gray-500); }
+  .stack td:first-child { grid-area: 1 / 1 / 2 / 3; font-weight: 600; }
+  .stack tr:has(.end) td:first-child { grid-column: 1 / 2; }
+  .stack td.end { grid-column: 2; grid-row: 1; justify-self: end; }
+  .stack td[colspan] { grid-column: 1 / -1; }
+  .stack input { text-align: left; min-height: 40px; border-bottom-color: var(--color-gray-300); }
+}
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sheet > * { animation: none; } }
+
+
+/* Sign-in pages: when the keyboard is open (or the phone is on its side) there is little height, so keep the button in view */
+@media (max-width: 1023px) and (max-height: 620px) {
+  .auth { padding-block: 0; justify-content: flex-start; }
+  .auth-logo { width: 62px; margin-block: 10px; }
+  .auth-card { flex: 1; padding-top: 18px; border-end-start-radius: 0; border-end-end-radius: 0; }
+  .auth-card h1 { font-size: 22px; }
+  .auth-body { margin-top: 12px; }
+  .auth-body form > * { margin-block: 0 12px !important; }
+}
